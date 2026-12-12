@@ -32,8 +32,8 @@ import org.incendo.cloud.annotations.suggestion.Suggestions;
 import org.incendo.cloud.component.CommandComponent;
 import org.incendo.cloud.context.CommandContext;
 import org.incendo.cloud.execution.ExecutionCoordinator;
-import org.incendo.cloud.paper.PaperCommandManager;
-import org.incendo.cloud.paper.util.sender.PaperSimpleSenderMapper;
+import org.incendo.cloud.CommandManager;
+import org.incendo.cloud.paper.LegacyPaperCommandManager;
 import org.incendo.cloud.paper.util.sender.Source;
 import org.jetbrains.annotations.NotNull;
 import org.jspecify.annotations.NullMarked;
@@ -52,7 +52,7 @@ public final class RegionCommands {
     private final SelectionService selection;
     private final ChatInputService chatInput;
     private final MessageService messages;
-    private @Nullable PaperCommandManager<Source> manager;
+    private @Nullable CommandManager<Source> manager;
 
     public RegionCommands(
         final UWorldGuard plugin, final RegionContainerImpl container, final SelectionService selection,
@@ -66,10 +66,15 @@ public final class RegionCommands {
     }
 
     public void register(final Object... extraHandlers) {
-        this.manager = PaperCommandManager
-            .builder(PaperSimpleSenderMapper.simpleSenderMapper())
-            .executionCoordinator(ExecutionCoordinator.simpleCoordinator())
-            .buildOnEnable(plugin);
+        // LegacyPaperCommandManager registers through Bukkit's command map and only touches Brigadier
+        // (and the NMS argument-type internals Cloud 2.0.x reads) if registerBrigadier() is called, which
+        // we don't. PaperCommandManager always initialises Brigadier, and Cloud 2.0.x fails there on
+        // Minecraft 26.4 because net.minecraft.commands.synchronization.ArgumentTypeInfos was removed.
+        this.manager = new LegacyPaperCommandManager<>(
+            plugin,
+            ExecutionCoordinator.simpleCoordinator(),
+            new BukkitToSourceMapper()
+        );
         final AnnotationParser<Source> parser = new AnnotationParser<>(manager, Source.class);
         parser.parse(this);
         for (final Object handler : extraHandlers) {
@@ -244,7 +249,7 @@ public final class RegionCommands {
      * spellings left out. {@code null} when the manager is not built yet.
      */
     private @Nullable Map<String, List<Component>> visibleCommands(final Source sender) {
-        final PaperCommandManager<Source> mgr = this.manager;
+        final CommandManager<Source> mgr = this.manager;
         if (mgr == null) return null;
 
         final Map<String, List<Component>> sections = new HashMap<>();
@@ -1624,5 +1629,34 @@ public final class RegionCommands {
 
     private static void note(final Source sender, final String message, final TagResolver... resolvers) {
         sender.source().sendMessage(Messages.format("<gray>" + message, resolvers));
+    }
+
+    /**
+     * Adapts a Bukkit {@link CommandSender} to Cloud's {@link Source}. Cloud's own Source
+     * implementations wrap a Brigadier CommandSourceStack, which the Bukkit command map never has;
+     * the command handlers only use {@link Source#source()}.
+     */
+    private static final class BukkitToSourceMapper implements org.incendo.cloud.SenderMapper<CommandSender, Source> {
+        @Override
+        public Source map(final CommandSender sender) {
+            return new BukkitSource(sender);
+        }
+
+        @Override
+        public CommandSender reverse(final Source source) {
+            return source.source();
+        }
+    }
+
+    private record BukkitSource(CommandSender sender) implements Source {
+        @Override
+        public io.papermc.paper.command.brigadier.CommandSourceStack stack() {
+            throw new UnsupportedOperationException("uWorldGuard registers commands through the Bukkit command map");
+        }
+
+        @Override
+        public CommandSender source() {
+            return sender;
+        }
     }
 }
