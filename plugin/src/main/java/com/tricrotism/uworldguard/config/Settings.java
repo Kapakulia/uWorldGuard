@@ -45,6 +45,7 @@ public final class Settings {
     private boolean mobEntryExemptTamed = true;
     private boolean mobEntryExemptLeashed = true;
     private boolean mobEntryRemoveInside = false;
+    private boolean infiniteEffects = false;
 
     private boolean sqlEnabled = false;
     private String sqlUrl = "jdbc:sqlite:plugins/uWorldGuard/regions.db";
@@ -83,6 +84,7 @@ public final class Settings {
         mobEntryExemptTamed = config.getBoolean("regions.mob-entry.exempt-tamed", mobEntryExemptTamed);
         mobEntryExemptLeashed = config.getBoolean("regions.mob-entry.exempt-leashed", mobEntryExemptLeashed);
         mobEntryRemoveInside = config.getBoolean("regions.mob-entry.remove-inside", mobEntryRemoveInside);
+        infiniteEffects = config.getBoolean("regions.infinite-effects", infiniteEffects);
 
         sqlEnabled = config.getBoolean("storage.sql.enabled", sqlEnabled);
         sqlUrl = config.getString("storage.sql.url", sqlUrl);
@@ -129,6 +131,10 @@ public final class Settings {
      */
     public boolean mobEntryRemoveInside() {
         return mobEntryRemoveInside;
+    }
+
+    public boolean infiniteEffects() {
+        return infiniteEffects;
     }
 
     public boolean updateCheck() {
